@@ -67,7 +67,7 @@ public class CommunityProductService : ICommunityProductService
     }
 
     public async Task<PaginatedResult<CommunityProduct>> GetByCommunityIdPaginatedAsync(
-        string communityId, int pageNumber, int pageSize)
+        string communityId, int pageNumber, int pageSize, string? storeId = null)
     {
         var empty = new PaginatedResult<CommunityProduct>
         {
@@ -87,6 +87,14 @@ public class CommunityProductService : ICommunityProductService
             Builders<CommunityProduct>.Filter.In(cp => cp.StoreId, storeIds),
             Builders<CommunityProduct>.Filter.Eq(cp => cp.Active, true)
         );
+
+        if (!string.IsNullOrEmpty(storeId))
+        {
+            filter = Builders<CommunityProduct>.Filter.And(
+                filter,
+                Builders<CommunityProduct>.Filter.Eq(cp => cp.StoreId, storeId)
+            );
+        }
 
         var totalCount = await _communityProductsCollection.CountDocumentsAsync(filter);
         var data = await _communityProductsCollection

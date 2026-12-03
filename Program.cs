@@ -55,6 +55,7 @@ builder.Services.AddSingleton<ICommunityProductService, CommunityProductService>
 builder.Services.AddSingleton<IUserService, UserService>();
 builder.Services.AddSingleton<IBlobStorageService, BlobStorageService>();
 builder.Services.AddSingleton<IStoreService, StoreService>();
+builder.Services.AddSingleton<IBankAccountService, BankAccountService>();
 builder.Services.AddSingleton<ICategoryService, CategoryService>();
 builder.Services.AddSingleton<IProductSynchronizeService, ProductSynchronizeService>();
 builder.Services.AddSingleton<IEmailService, EmailService>();
@@ -1520,9 +1521,9 @@ app.MapPost("/community-requests", async (PublishStoreRequest request, ClaimsPri
 
 #region Community Products
 
-app.MapGet("/community-products/{communityId}", async (string communityId, ICommunityProductService service, int pageNumber = 1, int pageSize = 12) =>
+app.MapGet("/community-products/{communityId}", async (string communityId, ICommunityProductService service, int pageNumber = 1, int pageSize = 12, string? storeId = null) =>
 {
-    var result = await service.GetByCommunityIdPaginatedAsync(communityId, pageNumber, pageSize);
+    var result = await service.GetByCommunityIdPaginatedAsync(communityId, pageNumber, pageSize, storeId);
     return Results.Ok(result);
 });
 
@@ -2025,6 +2026,84 @@ app.MapDelete("/stores/{storeId}/users/{userId}", async (string storeId, string 
         return Results.Forbid();
 
     var success = await service.RemoveUserFromStoreAsync(storeId, userId);
+    return success ? Results.NoContent() : Results.NotFound();
+}).RequireAuthorization();
+
+// Cuentas bancarias de la tienda (datos privados: solo quienes administran la tienda)
+static string? ValidateBankAccount(BankAccountRequest? r)
+{
+    if (r == null) return "Datos requeridos";
+    if (string.IsNullOrWhiteSpace(r.HolderName) || string.IsNullOrWhiteSpace(r.Rut) ||
+        string.IsNullOrWhiteSpace(r.Bank) || string.IsNullOrWhiteSpace(r.AccountType) ||
+        string.IsNullOrWhiteSpace(r.AccountNumber) || string.IsNullOrWhiteSpace(r.Email))
+        return "Nombre, RUT, banco, tipo de cuenta, número de cuenta y correo son requeridos";
+    if (r.HolderName.Length > 100 || r.Rut.Length > 20 || r.Bank.Length > 80 ||
+        r.AccountType.Length > 50 || r.AccountNumber.Length > 30 || r.Email.Length > 120)
+        return "Alguno de los campos excede el largo permitido";
+    if (!r.Email.Contains('@'))
+        return "El correo no es válido";
+    return null;
+}
+
+app.MapGet("/stores/{storeId}/bank-accounts", async (string storeId, ClaimsPrincipal user, IStoreService storeService, IBankAccountService service) =>
+{
+    if (!IsAuthenticated(user))
+        return UnauthorizedResult();
+
+    if (!await AuthorizationHelpers.CanManageStoreAsync(storeId, user, storeService))
+        return Results.Forbid();
+
+    return Results.Ok(await service.GetByStoreIdAsync(storeId));
+}).RequireAuthorization();
+
+app.MapPost("/stores/{storeId}/bank-accounts", async (string storeId, BankAccountRequest request, ClaimsPrincipal user, IStoreService storeService, IBankAccountService service) =>
+{
+    if (!IsAuthenticated(user))
+        return UnauthorizedResult();
+
+    if (!await AuthorizationHelpers.CanManageStoreAsync(storeId, user, storeService))
+        return Results.Forbid();
+
+    var validation = ValidateBankAccount(request);
+    if (validation != null)
+        return Results.BadRequest(new { message = validation });
+
+    try
+    {
+        var created = await service.CreateAsync(storeId, request);
+        return Results.Created($"/stores/{storeId}/bank-accounts/{created.Id}", created);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { message = ex.Message });
+    }
+}).RequireAuthorization();
+
+app.MapPut("/stores/{storeId}/bank-accounts/{id}", async (string storeId, string id, BankAccountRequest request, ClaimsPrincipal user, IStoreService storeService, IBankAccountService service) =>
+{
+    if (!IsAuthenticated(user))
+        return UnauthorizedResult();
+
+    if (!await AuthorizationHelpers.CanManageStoreAsync(storeId, user, storeService))
+        return Results.Forbid();
+
+    var validation = ValidateBankAccount(request);
+    if (validation != null)
+        return Results.BadRequest(new { message = validation });
+
+    var updated = await service.UpdateAsync(storeId, id, request);
+    return updated is not null ? Results.Ok(updated) : Results.NotFound();
+}).RequireAuthorization();
+
+app.MapDelete("/stores/{storeId}/bank-accounts/{id}", async (string storeId, string id, ClaimsPrincipal user, IStoreService storeService, IBankAccountService service) =>
+{
+    if (!IsAuthenticated(user))
+        return UnauthorizedResult();
+
+    if (!await AuthorizationHelpers.CanManageStoreAsync(storeId, user, storeService))
+        return Results.Forbid();
+
+    var success = await service.DeleteAsync(storeId, id);
     return success ? Results.NoContent() : Results.NotFound();
 }).RequireAuthorization();
 
