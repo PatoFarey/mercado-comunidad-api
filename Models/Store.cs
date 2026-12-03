@@ -51,10 +51,6 @@ public class Store
     [BsonElement("link_store")]
     public string LinkStore { get; set; } = string.Empty;
 
-    [BsonElement("theme")]
-    [BsonIgnoreIfNull]
-    public StoreTheme? Theme { get; set; }
-
     [BsonElement("users")]
     public List<StoreUser> Users { get; set; } = new();
 
@@ -64,11 +60,24 @@ public class Store
     [BsonElement("active")]
     public bool Active { get; set; } = true;
 
+    [BsonElement("theme")]
+    [BsonIgnoreIfNull]
+    public StoreTheme? Theme { get; set; }
+
     [BsonElement("createdAt")]
     public DateTime CreatedAt { get; set; }
 
     [BsonElement("updatedAt")]
     public DateTime UpdatedAt { get; set; }
+}
+
+public class StoreTheme
+{
+    [BsonElement("type")]
+    public string Type { get; set; } = string.Empty; // "color" | "preset"
+
+    [BsonElement("value")]
+    public string Value { get; set; } = string.Empty; // hex o preset key
 }
 
 public class StoreUser
@@ -79,13 +88,4 @@ public class StoreUser
 
     [BsonElement("role")]
     public string Role { get; set; } = string.Empty;
-}
-
-public class StoreTheme
-{
-    [BsonElement("type")]
-    public string? Type { get; set; }
-
-    [BsonElement("value")]
-    public string? Value { get; set; }
 }

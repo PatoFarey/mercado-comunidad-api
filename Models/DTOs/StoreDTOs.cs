@@ -32,7 +32,13 @@ public class UpdateStoreRequest
     public string? Description { get; set; }
     public bool? IsGlobal { get; set; }
     public bool? Active { get; set; }
-    public StoreThemeDto? Theme { get; set; } // null = sin cambios; { type: null } = quitar tema
+    public StoreThemeRequest? Theme { get; set; }
+}
+
+public class StoreThemeRequest
+{
+    public string? Type { get; set; }  // "color" | "preset" | null (sin banner)
+    public string? Value { get; set; }
 }
 
 public class StoreResponse
@@ -52,13 +58,13 @@ public class StoreResponse
     public List<StoreUser> Users { get; set; } = new();
     public bool IsGlobal { get; set; }
     public bool Active { get; set; }
-    public StoreThemeDto? Theme { get; set; }
+    public StoreThemeResponse? Theme { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
 
-public class StoreThemeDto
+public class StoreThemeResponse
 {
-    public string? Type { get; set; }
-    public string? Value { get; set; }
+    public string Type { get; set; } = string.Empty;
+    public string Value { get; set; } = string.Empty;
 }

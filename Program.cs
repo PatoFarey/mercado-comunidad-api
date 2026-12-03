@@ -64,6 +64,7 @@ builder.Services.AddSingleton<ISalesService, SalesService>();
 builder.Services.AddSingleton<IMetricsService, MetricsService>();
 builder.Services.AddSingleton<IPlanService, PlanService>();
 builder.Services.AddSingleton<IOgImageService, OgImageService>();
+builder.Services.AddSingleton<ICatalogPdfService, CatalogPdfService>();
 builder.Services.AddSingleton<IUserSubscriptionService, UserSubscriptionService>();
 builder.Services.AddHttpClient<IPaykuService, PaykuService>(c =>
 {
@@ -274,6 +275,76 @@ app.MapGet("/og/html/product/{id}", async (string id, IOgImageService ogService,
             <body>
               <p><a href="{productUrl}">{title}</a></p>
               <script>window.location.replace('{productUrl}');</script>
+            </body>
+            </html>
+            """;
+
+        return Results.Content(html, "text/html; charset=utf-8");
+    }
+    catch (KeyNotFoundException)
+    {
+        return Results.NotFound();
+    }
+    catch
+    {
+        return Results.StatusCode(500);
+    }
+});
+
+app.MapGet("/og/store/{slugOrId}", async (string slugOrId, IOgImageService ogService, HttpContext ctx) =>
+{
+    try
+    {
+        var png = await ogService.GenerateStoreOgImageAsync(slugOrId);
+        ctx.Response.Headers["Cache-Control"] = "public, max-age=3600";
+        return Results.Bytes(png, "image/png");
+    }
+    catch (KeyNotFoundException)
+    {
+        return Results.NotFound();
+    }
+    catch
+    {
+        return Results.StatusCode(500);
+    }
+});
+
+app.MapGet("/og/html/store/{slugOrId}", async (string slugOrId, IOgImageService ogService, IConfiguration config, HttpRequest req) =>
+{
+    try
+    {
+        var meta = await ogService.GetStoreMetaAsync(slugOrId);
+        var frontendUrl = config["FrontendUrl"]?.TrimEnd('/') ?? "https://feriacomunidad.cl";
+        var apiBase = $"{req.Scheme}://{req.Host}";
+        var storeUrl = $"{frontendUrl}/store/{slugOrId}";
+        var imageUrl = $"{apiBase}/og/store/{slugOrId}";
+
+        var title = System.Net.WebUtility.HtmlEncode(meta.Title);
+        var description = System.Net.WebUtility.HtmlEncode(meta.Description);
+
+        var html = $"""
+            <!DOCTYPE html>
+            <html lang="es">
+            <head>
+              <meta charset="UTF-8" />
+              <title>{title} · FeriaComunidad</title>
+              <meta property="og:type" content="website" />
+              <meta property="og:site_name" content="FeriaComunidad" />
+              <meta property="og:title" content="{title}" />
+              <meta property="og:description" content="{description}" />
+              <meta property="og:image" content="{imageUrl}" />
+              <meta property="og:image:width" content="1200" />
+              <meta property="og:image:height" content="630" />
+              <meta property="og:url" content="{storeUrl}" />
+              <meta name="twitter:card" content="summary_large_image" />
+              <meta name="twitter:title" content="{title}" />
+              <meta name="twitter:description" content="{description}" />
+              <meta name="twitter:image" content="{imageUrl}" />
+              <meta http-equiv="refresh" content="0;url={storeUrl}" />
+            </head>
+            <body>
+              <p><a href="{storeUrl}">{title}</a></p>
+              <script>window.location.replace('{storeUrl}');</script>
             </body>
             </html>
             """;
@@ -1450,7 +1521,7 @@ app.MapPost("/community-requests", async (PublishStoreRequest request, ClaimsPri
 
 #region Community Products
 
-app.MapGet("/community-products/{communityId}", async (string communityId, ICommunityProductService service, int pageNumber = 1, int pageSize = 10, string? storeId = null) =>
+app.MapGet("/community-products/{communityId}", async (string communityId, ICommunityProductService service, int pageNumber = 1, int pageSize = 12, string? storeId = null) =>
 {
     var result = await service.GetByCommunityIdPaginatedAsync(communityId, pageNumber, pageSize, storeId);
     return Results.Ok(result);
@@ -1598,6 +1669,44 @@ app.MapPut("/users/{id}/role", async (string id, UpdateRoleRequest request, Clai
 
     var success = await service.UpdateRoleAsync(id, request.Role);
     return success ? Results.Ok(new { success = true }) : Results.NotFound();
+}).RequireAuthorization();
+
+app.MapGet("/admin/stores", async (ClaimsPrincipal user, IMongoDatabase db) =>
+{
+    if (!IsAuthenticated(user))
+        return UnauthorizedResult();
+
+    if (!AuthorizationHelpers.IsSuperAdmin(user))
+        return Results.Forbid();
+
+    var storesCol = db.GetCollection<Store>("stores");
+    var productsCol = db.GetCollection<Products>("products");
+
+    var stores = await storesCol.Find(_ => true).SortBy(s => s.Name).ToListAsync();
+
+    var productCounts = await productsCol
+        .Aggregate()
+        .Group(p => p.IdStore, g => new { StoreId = g.Key, Count = g.Count() })
+        .ToListAsync();
+
+    var countMap = productCounts.ToDictionary(x => x.StoreId, x => x.Count);
+
+    var result = stores.Select(s => new
+    {
+        id = s.Id,
+        name = s.Name,
+        linkStore = s.LinkStore,
+        logo = s.Logo,
+        active = s.Active,
+        isGlobal = s.IsGlobal,
+        email = s.Email,
+        phone = s.Phone,
+        description = s.Description,
+        productCount = s.Id != null && countMap.TryGetValue(s.Id, out var c) ? c : 0,
+        createdAt = s.CreatedAt,
+    });
+
+    return Results.Ok(result);
 }).RequireAuthorization();
 
 app.MapGet("/admin/users", async (ClaimsPrincipal user, IUserService service, IMongoDatabase db) =>
@@ -1861,7 +1970,7 @@ app.MapPost("/stores", async (CreateStoreRequest request, ClaimsPrincipal user, 
     }
 }).RequireAuthorization();
 
-app.MapPut("/stores/{id}", async (string id, UpdateStoreRequest request, ClaimsPrincipal user, IStoreService service) =>
+app.MapPut("/stores/{id}", async (string id, UpdateStoreRequest request, ClaimsPrincipal user, IStoreService service, IPlanService planService) =>
 {
     if (!IsAuthenticated(user))
         return UnauthorizedResult();
@@ -1869,15 +1978,16 @@ app.MapPut("/stores/{id}", async (string id, UpdateStoreRequest request, ClaimsP
     if (!await AuthorizationHelpers.CanManageStoreAsync(id, user, service))
         return Results.Forbid();
 
-    try
+    if (request.Theme != null && !string.IsNullOrEmpty(request.Theme.Type))
     {
-        var store = await service.UpdateAsync(id, request);
-        return store is not null ? Results.Ok(store) : Results.NotFound();
+        var currentUserId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+        var plan = await planService.GetEffectivePlanForUserAsync(currentUserId);
+        if (plan == null || !plan.Tier.Equals("pro", StringComparison.OrdinalIgnoreCase))
+            return Results.BadRequest(new { message = "El diseño de banner requiere un plan Pro." });
     }
-    catch (ArgumentException ex)
-    {
-        return Results.BadRequest(new { message = ex.Message });
-    }
+
+    var store = await service.UpdateAsync(id, request);
+    return store is not null ? Results.Ok(store) : Results.NotFound();
 }).RequireAuthorization();
 
 app.MapDelete("/stores/{id}", async (string id, ClaimsPrincipal user, IStoreService service) =>
@@ -1995,6 +2105,27 @@ app.MapDelete("/stores/{storeId}/bank-accounts/{id}", async (string storeId, str
 
     var success = await service.DeleteAsync(storeId, id);
     return success ? Results.NoContent() : Results.NotFound();
+}).RequireAuthorization();
+
+app.MapGet("/stores/{storeId}/catalog-pdf", async (string storeId, ICatalogPdfService catalogService, ClaimsPrincipal user, HttpContext ctx) =>
+{
+    if (!IsAuthenticated(user)) return Results.Unauthorized();
+
+    try
+    {
+        var pdf = await catalogService.GenerateStoreCatalogAsync(storeId);
+        ctx.Response.Headers["Content-Disposition"] = $"attachment; filename=\"catalogo.pdf\"";
+        ctx.Response.Headers["Cache-Control"] = "no-store";
+        return Results.Bytes(pdf, "application/pdf");
+    }
+    catch (KeyNotFoundException)
+    {
+        return Results.NotFound();
+    }
+    catch
+    {
+        return Results.StatusCode(500);
+    }
 }).RequireAuthorization();
 
 #endregion
