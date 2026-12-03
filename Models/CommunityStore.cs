@@ -3,6 +3,7 @@ using MongoDB.Bson.Serialization.Attributes;
 
 namespace ApiMercadoComunidad.Models;
 
+[BsonIgnoreExtraElements]
 public class CommunityStore
 {
     [BsonId]

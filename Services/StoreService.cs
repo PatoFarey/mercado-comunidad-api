@@ -161,6 +161,26 @@ public class StoreService : IStoreService
         if (request.Active.HasValue)
             updateDefinition = updateDefinition.Set(s => s.Active, request.Active.Value);
 
+        if (request.Theme != null)
+        {
+            if (string.IsNullOrEmpty(request.Theme.Type))
+            {
+                // Quitar el tema (volver al diseño sin banner)
+                updateDefinition = updateDefinition.Unset(s => s.Theme);
+            }
+            else
+            {
+                if (!IsValidTheme(request.Theme))
+                    throw new ArgumentException("El tema de la tienda no es válido");
+
+                updateDefinition = updateDefinition.Set(s => s.Theme, new StoreTheme
+                {
+                    Type = request.Theme.Type,
+                    Value = request.Theme.Value
+                });
+            }
+        }
+
         var result = await _storesCollection.UpdateOneAsync(
             s => s.Id == id,
             updateDefinition
@@ -286,6 +306,22 @@ public class StoreService : IStoreService
         }
     }
 
+    private static readonly HashSet<string> ThemePresets = new()
+    {
+        "amber", "ocean", "forest", "rose", "purple", "slate", "sunset", "mint"
+    };
+
+    private static readonly System.Text.RegularExpressions.Regex HexColor =
+        new("^#[0-9a-fA-F]{6}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    // El valor se usa como CSS en el frontend: solo se aceptan hex de 6 dígitos o presets conocidos
+    public static bool IsValidTheme(StoreThemeDto theme) => theme.Type switch
+    {
+        "color" => theme.Value != null && HexColor.IsMatch(theme.Value),
+        "preset" => theme.Value != null && ThemePresets.Contains(theme.Value),
+        _ => false
+    };
+
     private StoreResponse MapToStoreResponse(Store store)
     {
         return new StoreResponse
@@ -305,6 +341,9 @@ public class StoreService : IStoreService
             Users = store.Users,
             IsGlobal = store.IsGlobal,
             Active = store.Active,
+            Theme = store.Theme != null && !string.IsNullOrEmpty(store.Theme.Type)
+                ? new StoreThemeDto { Type = store.Theme.Type, Value = store.Theme.Value }
+                : null,
             CreatedAt = store.CreatedAt,
             UpdatedAt = store.UpdatedAt
         };

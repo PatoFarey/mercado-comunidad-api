@@ -3,6 +3,7 @@ using MongoDB.Bson.Serialization.Attributes;
 
 namespace ApiMercadoComunidad.Models;
 
+[BsonIgnoreExtraElements]
 public class Store
 {
     [BsonId]
@@ -50,6 +51,10 @@ public class Store
     [BsonElement("link_store")]
     public string LinkStore { get; set; } = string.Empty;
 
+    [BsonElement("theme")]
+    [BsonIgnoreIfNull]
+    public StoreTheme? Theme { get; set; }
+
     [BsonElement("users")]
     public List<StoreUser> Users { get; set; } = new();
 
@@ -74,4 +79,13 @@ public class StoreUser
 
     [BsonElement("role")]
     public string Role { get; set; } = string.Empty;
+}
+
+public class StoreTheme
+{
+    [BsonElement("type")]
+    public string? Type { get; set; }
+
+    [BsonElement("value")]
+    public string? Value { get; set; }
 }
