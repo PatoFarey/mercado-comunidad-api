@@ -54,14 +54,15 @@ public class SalesService : ISalesService
             if (!string.Equals(storeId, product.IdStore, StringComparison.Ordinal))
                 throw new InvalidOperationException("Por ahora sólo se puede comprar productos de una misma tienda por pedido.");
 
-            var lineTotal = product.Price * item.Quantity;
+            var unitPrice = PricingHelper.FinalOnlinePrice(product.Price, product.Price2, product.DiscountPercentage);
+            var lineTotal = unitPrice * item.Quantity;
             saleItems.Add(new SaleItem
             {
                 ProductId = product.Id,
                 ProductTitle = product.Title,
                 ProductImage = product.Images.FirstOrDefault() ?? string.Empty,
                 Quantity = item.Quantity,
-                UnitPrice = product.Price,
+                UnitPrice = unitPrice,
                 LineTotal = lineTotal
             });
         }
@@ -211,8 +212,8 @@ public class SalesService : ISalesService
                     ProductTitle = product.Title,
                     ProductImage = product.Images.FirstOrDefault() ?? string.Empty,
                     Quantity = item.Quantity,
-                    UnitPrice = product.Price,
-                    LineTotal = product.Price * item.Quantity
+                    UnitPrice = PricingHelper.FinalOnlinePrice(product.Price, product.Price2, product.DiscountPercentage),
+                    LineTotal = PricingHelper.FinalOnlinePrice(product.Price, product.Price2, product.DiscountPercentage) * item.Quantity
                 });
             }
         }

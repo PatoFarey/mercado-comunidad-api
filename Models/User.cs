@@ -30,6 +30,12 @@ public class User
     [BsonIgnoreIfNull]
     public string? PlanId { get; set; }
 
+    // Plan de pago elegido al registrarse. No otorga beneficios hasta que se contrate (PlanId).
+    [BsonElement("selected_plan_id")]
+    [BsonRepresentation(BsonType.ObjectId)]
+    [BsonIgnoreIfNull]
+    public string? SelectedPlanId { get; set; }
+
     [BsonElement("isActive")]
     public bool IsActive { get; set; } = true;
 

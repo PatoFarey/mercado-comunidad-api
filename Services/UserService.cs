@@ -69,6 +69,16 @@ public class UserService : IUserService
             var defaultSellerPlan = await _planService.GetDefaultSellerPlanAsync();
             if (!string.IsNullOrWhiteSpace(defaultSellerPlan?.Id))
                 user.PlanId = defaultSellerPlan.Id;
+
+            // Plan elegido en el modal de planes. Los planes de pago no se activan sin contratación:
+            // la cuenta parte en el plan gratuito y el elegido queda registrado en SelectedPlanId.
+            var requestedTier = (request.Plan ?? string.Empty).Trim().ToLowerInvariant();
+            if (!string.IsNullOrEmpty(requestedTier) && requestedTier != "free")
+            {
+                var selectedPlan = await _planService.GetSellerPlanByTierAsync(requestedTier);
+                if (!string.IsNullOrWhiteSpace(selectedPlan?.Id) && selectedPlan.PriceClp > 0)
+                    user.SelectedPlanId = selectedPlan.Id;
+            }
         }
 
         await _usersCollection.InsertOneAsync(user);
@@ -479,6 +489,7 @@ public class UserService : IUserService
             LastLogin = user.LastLogin,
             CreatedAt = user.CreatedAt,
             PlanId = user.PlanId,
+            SelectedPlanId = user.SelectedPlanId,
             Plan = MapToPlanSummary(plan)
         };
     }
@@ -511,6 +522,12 @@ public class UserService : IUserService
                 CommunitiesJoin = plan.Limits.CommunitiesJoin == 0 ? -1 : plan.Limits.CommunitiesJoin,
                 CommunitiesCreate = plan.Limits.CommunitiesCreate == 0 ? -1 : plan.Limits.CommunitiesCreate,
                 SellersPerCommunity = plan.Limits.SellersPerCommunity == 0 ? -1 : plan.Limits.SellersPerCommunity,
+            },
+            Features = new PlanFeaturesResponse
+            {
+                Analytics = plan.Features?.Analytics ?? false,
+                CustomSubdomain = plan.Features?.CustomSubdomain ?? false,
+                PrioritySupport = plan.Features?.PrioritySupport ?? false,
             }
         };
     }

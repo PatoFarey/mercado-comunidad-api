@@ -132,9 +132,10 @@ public class OgImageService : IOgImageService
             }, title, TitleColor);
 
             // Precio
-            if (product.Price > 0)
+            var finalPrice = PricingHelper.FinalOnlinePrice(product.Price, product.Price2, product.DiscountPercentage);
+            if (finalPrice > 0)
             {
-                var priceText = FormatPrice(product.Price);
+                var priceText = FormatPrice(finalPrice);
                 ctx.DrawText(new RichTextOptions(priceFont)
                 {
                     Origin = new PointF(TextX, 430),
@@ -170,8 +171,8 @@ public class OgImageService : IOgImageService
 
         var description = !string.IsNullOrWhiteSpace(product.Description)
             ? Truncate(product.Description, 160)
-            : product.Price > 0
-                ? $"{product.Title} por {FormatPrice(product.Price)}"
+            : PricingHelper.FinalOnlinePrice(product.Price, product.Price2, product.DiscountPercentage) > 0
+                ? $"{product.Title} por {FormatPrice(PricingHelper.FinalOnlinePrice(product.Price, product.Price2, product.DiscountPercentage))}"
                 : product.Title;
 
         return new ProductOgMeta(title, description);

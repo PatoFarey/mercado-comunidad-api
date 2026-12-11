@@ -23,8 +23,17 @@ public class Products
     [BsonElement("longDescription")]
     public string LongDescription { get; set; } = string.Empty;
 
+    // Precio local (en tienda)
     [BsonElement("price")]
     public decimal Price { get; set; }
+
+    // Precio internet (opcional; 0 = sin precio internet distinto)
+    [BsonElement("price2")]
+    public decimal Price2 { get; set; }
+
+    // Descuento en % (0-100) que aplica a ambos precios
+    [BsonElement("discount_percentage")]
+    public decimal DiscountPercentage { get; set; }
 
     [BsonElement("images")]
     public List<string> Images { get; set; } = new();
@@ -55,5 +64,9 @@ public class Products
 
     [BsonElement("paymentMethod")]
     public string PaymentMethod { get; set; } = string.Empty;
+
+    // URL de video de YouTube (solo plan Plus)
+    [BsonElement("videoUrl")]
+    public string VideoUrl { get; set; } = string.Empty;
 
 }

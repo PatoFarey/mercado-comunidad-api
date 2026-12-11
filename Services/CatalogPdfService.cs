@@ -170,7 +170,11 @@ public class CatalogPdfService : ICatalogPdfService
                     row.RelativeItem().Column(textCol =>
                     {
                         textCol.Item().Text(product.Title).Bold().FontSize(13).FontColor("#111827");
-                        textCol.Item().PaddingTop(4).Text(FormatPrice(product.Price))
+                        var finalPrice = PricingHelper.FinalOnlinePrice(product.Price, product.Price2, product.DiscountPercentage);
+                        var priceLabel = product.DiscountPercentage > 0
+                            ? $"{FormatPrice(finalPrice)}  (-{product.DiscountPercentage:0.##}%)"
+                            : FormatPrice(finalPrice);
+                        textCol.Item().PaddingTop(4).Text(priceLabel)
                             .Bold().FontSize(16).FontColor("#3B82F6");
 
                         if (!string.IsNullOrWhiteSpace(product.Description))

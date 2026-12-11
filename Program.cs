@@ -391,6 +391,73 @@ int ResolveStoreLimit(Plan plan)
 
 int ResolvePlanLimit(int rawLimit) => rawLimit == 0 ? -1 : rawLimit;
 
+string? ValidateProductPricing(decimal? price, decimal? price2, decimal? discountPercentage)
+{
+    if (price < 0 || price2 < 0)
+        return "Los precios no pueden ser negativos.";
+
+    if (discountPercentage < 0 || discountPercentage > 100)
+        return "El descuento debe estar entre 0 y 100.";
+
+    return null;
+}
+
+// Planes de pago de vendedor (Básico y Plus; el tier de Plus puede ser "plus" o "pro"): catálogo PDF y banner personalizado
+bool IsPlusPlan(Plan? plan) => plan != null &&
+    (plan.Tier.Equals("basic", StringComparison.OrdinalIgnoreCase) ||
+     plan.Tier.Equals("plus", StringComparison.OrdinalIgnoreCase) ||
+     plan.Tier.Equals("pro", StringComparison.OrdinalIgnoreCase));
+
+async Task<IResult?> RequirePaidSellerPlanAsync(ClaimsPrincipal user, IPlanService planService, string message)
+{
+    if (!IsSellerUser(user))
+        return null;
+
+    var sellerId = AuthorizationHelpers.GetCurrentUserId(user);
+    var plan = string.IsNullOrWhiteSpace(sellerId) ? null : await planService.GetEffectivePlanForUserAsync(sellerId);
+    return IsPlusPlan(plan)
+        ? null
+        : Results.Json(new { message, code = "PLAN_REQUIRED" }, statusCode: StatusCodes.Status403Forbidden);
+}
+
+// Video, estadísticas y subdominio se habilitan desde la configuración del plan en la base (limits / features)
+bool PlanAllowsVideo(Plan? plan) => plan?.Limits.VideoPerProduct == true;
+bool PlanAllowsAnalytics(Plan? plan) => plan?.Features?.Analytics == true;
+bool PlanAllowsCustomSubdomain(Plan? plan) => plan?.Features?.CustomSubdomain == true;
+
+bool IsValidYoutubeUrl(string url)
+{
+    if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+        return false;
+
+    var host = uri.Host.ToLowerInvariant();
+    return host is "youtube.com" or "www.youtube.com" or "m.youtube.com" or "youtu.be" or "www.youtube-nocookie.com" or "youtube-nocookie.com";
+}
+
+async Task<(bool Allowed, string Message)> CheckProductVideoAsync(
+    ClaimsPrincipal user,
+    string? videoUrl,
+    IPlanService planService)
+{
+    if (string.IsNullOrWhiteSpace(videoUrl))
+        return (true, string.Empty);
+
+    if (!IsValidYoutubeUrl(videoUrl.Trim()))
+        return (false, "El video debe ser un enlace https de YouTube.");
+
+    if (!IsSellerUser(user))
+        return (true, string.Empty);
+
+    var currentUserId = AuthorizationHelpers.GetCurrentUserId(user);
+    if (string.IsNullOrWhiteSpace(currentUserId))
+        return (false, "No se pudo identificar el usuario.");
+
+    var plan = await planService.GetEffectivePlanForUserAsync(currentUserId);
+    return PlanAllowsVideo(plan)
+        ? (true, string.Empty)
+        : (false, "El video por producto es exclusivo del plan Plus.");
+}
+
 async Task<(bool Allowed, string Message)> CheckStoreCreationLimitAsync(
     ClaimsPrincipal user,
     IPlanService planService,
@@ -705,6 +772,10 @@ app.MapPost("/products", async (CreateProductRequest request, ClaimsPrincipal us
     if (string.IsNullOrEmpty(request.Title) || string.IsNullOrEmpty(request.IdStore))
         return Results.BadRequest(new { message = "Title y IdStore son requeridos" });
 
+    var pricingError = ValidateProductPricing(request.Price, request.Price2, request.DiscountPercentage);
+    if (pricingError != null)
+        return Results.BadRequest(new { message = pricingError });
+
     if (!await AuthorizationHelpers.CanManageStoreAsync(request.IdStore, user, storeService))
         return Results.Forbid();
 
@@ -724,6 +795,10 @@ app.MapPost("/products", async (CreateProductRequest request, ClaimsPrincipal us
         }
     }
 
+    var videoCheck = await CheckProductVideoAsync(user, request.VideoUrl, planService);
+    if (!videoCheck.Allowed)
+        return Results.BadRequest(new { message = videoCheck.Message, code = "PLAN_LIMIT_VIDEO" });
+
     var product = await service.CreateAsync(request);
     return Results.Created($"/products/{product.Id}", product);
 }).RequireAuthorization();
@@ -736,12 +811,20 @@ app.MapPut("/products/{id}", async (string id, UpdateProductRequest request, Cla
     if (!await AuthorizationHelpers.CanManageProductAsync(id, user, service, storeService))
         return Results.Forbid();
 
+    var pricingError = ValidateProductPricing(request.Price, request.Price2, request.DiscountPercentage);
+    if (pricingError != null)
+        return Results.BadRequest(new { message = pricingError });
+
     if (request.Images != null)
     {
         var imagesLimitCheck = await CheckProductImagesLimitAsync(user, id, request.Images.Count, service, planService);
         if (!imagesLimitCheck.Allowed)
             return Results.BadRequest(new { message = imagesLimitCheck.Message, code = "PLAN_LIMIT_IMAGES" });
     }
+
+    var videoCheck = await CheckProductVideoAsync(user, request.VideoUrl, planService);
+    if (!videoCheck.Allowed)
+        return Results.BadRequest(new { message = videoCheck.Message, code = "PLAN_LIMIT_VIDEO" });
 
     var product = await service.UpdateAsync(id, request);
     if (product is null) return Results.NotFound();
@@ -1921,6 +2004,23 @@ app.MapGet("/stores/link/{linkStore}", async (string linkStore, IStoreService se
     return store is not null ? Results.Ok(store) : Results.NotFound();
 });
 
+// Subdominio personalizado (slug.feriacomunidad.cl): solo para tiendas cuyo dueño tiene el plan Plus
+app.MapGet("/stores/subdomain/{linkStore}", async (string linkStore, IStoreService service, IPlanService planService) =>
+{
+    var store = await service.GetByLinkStoreAsync(linkStore);
+    if (store is null)
+        return Results.NotFound();
+
+    foreach (var storeUser in store.Users.Where(u => u.Role == "1"))
+    {
+        var plan = await planService.GetEffectivePlanForUserAsync(storeUser.UserID);
+        if (PlanAllowsCustomSubdomain(plan))
+            return Results.Ok(new { id = store.Id, linkStore = store.LinkStore, name = store.Name });
+    }
+
+    return Results.NotFound();
+});
+
 app.MapGet("/stores/user/{userId}", async (string userId, ClaimsPrincipal user, IStoreService service) =>
 {
     if (!IsAuthenticated(user))
@@ -1982,8 +2082,8 @@ app.MapPut("/stores/{id}", async (string id, UpdateStoreRequest request, ClaimsP
     {
         var currentUserId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
         var plan = await planService.GetEffectivePlanForUserAsync(currentUserId);
-        if (plan == null || !plan.Tier.Equals("pro", StringComparison.OrdinalIgnoreCase))
-            return Results.BadRequest(new { message = "El diseño de banner requiere un plan Pro." });
+        if (!IsPlusPlan(plan))
+            return Results.BadRequest(new { message = "El diseño de banner requiere el plan Básico o Plus." });
     }
 
     var store = await service.UpdateAsync(id, request);
@@ -2056,13 +2156,17 @@ app.MapGet("/stores/{storeId}/bank-accounts", async (string storeId, ClaimsPrinc
     return Results.Ok(await service.GetByStoreIdAsync(storeId));
 }).RequireAuthorization();
 
-app.MapPost("/stores/{storeId}/bank-accounts", async (string storeId, BankAccountRequest request, ClaimsPrincipal user, IStoreService storeService, IBankAccountService service) =>
+app.MapPost("/stores/{storeId}/bank-accounts", async (string storeId, BankAccountRequest request, ClaimsPrincipal user, IStoreService storeService, IBankAccountService service, IPlanService planService) =>
 {
     if (!IsAuthenticated(user))
         return UnauthorizedResult();
 
     if (!await AuthorizationHelpers.CanManageStoreAsync(storeId, user, storeService))
         return Results.Forbid();
+
+    var planDenied = await RequirePaidSellerPlanAsync(user, planService, "El generador de QR de cuentas bancarias es exclusivo de los planes Básico y Plus.");
+    if (planDenied != null)
+        return planDenied;
 
     var validation = ValidateBankAccount(request);
     if (validation != null)
@@ -2079,13 +2183,17 @@ app.MapPost("/stores/{storeId}/bank-accounts", async (string storeId, BankAccoun
     }
 }).RequireAuthorization();
 
-app.MapPut("/stores/{storeId}/bank-accounts/{id}", async (string storeId, string id, BankAccountRequest request, ClaimsPrincipal user, IStoreService storeService, IBankAccountService service) =>
+app.MapPut("/stores/{storeId}/bank-accounts/{id}", async (string storeId, string id, BankAccountRequest request, ClaimsPrincipal user, IStoreService storeService, IBankAccountService service, IPlanService planService) =>
 {
     if (!IsAuthenticated(user))
         return UnauthorizedResult();
 
     if (!await AuthorizationHelpers.CanManageStoreAsync(storeId, user, storeService))
         return Results.Forbid();
+
+    var planDenied = await RequirePaidSellerPlanAsync(user, planService, "El generador de QR de cuentas bancarias es exclusivo de los planes Básico y Plus.");
+    if (planDenied != null)
+        return planDenied;
 
     var validation = ValidateBankAccount(request);
     if (validation != null)
@@ -2168,6 +2276,7 @@ app.MapGet("/metrics/summary", async (
     ClaimsPrincipal user,
     IMetricsService service,
     IStoreService storeService,
+    IPlanService planService,
     string? storeId = null,
     string? productId = null,
     string? communityId = null,
@@ -2178,6 +2287,15 @@ app.MapGet("/metrics/summary", async (
         return UnauthorizedResult();
 
     var isAdmin = AuthorizationHelpers.IsAdmin(user);
+
+    // Estadísticas de visitas: exclusivas del plan Plus para vendedores
+    if (IsSellerUser(user))
+    {
+        var sellerId = AuthorizationHelpers.GetCurrentUserId(user);
+        var sellerPlan = string.IsNullOrWhiteSpace(sellerId) ? null : await planService.GetEffectivePlanForUserAsync(sellerId);
+        if (!PlanAllowsAnalytics(sellerPlan))
+            return Results.Json(new { message = "Las estadísticas de visitas son exclusivas del plan Plus.", code = "PLAN_REQUIRED_PLUS" }, statusCode: StatusCodes.Status403Forbidden);
+    }
 
     if (!isAdmin && !string.IsNullOrWhiteSpace(storeId) && !await AuthorizationHelpers.CanManageStoreAsync(storeId, user, storeService))
         return Results.Forbid();

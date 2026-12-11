@@ -29,6 +29,12 @@ namespace ApiMercadoComunidad.Models
         [BsonElement("price")]
         public decimal Price { get; set; }
 
+        [BsonElement("price2")]
+        public decimal Price2 { get; set; }
+
+        [BsonElement("discount_percentage")]
+        public decimal DiscountPercentage { get; set; }
+
         [BsonElement("images")]
         public List<string> Images { get; set; } = new();
 
@@ -79,6 +85,9 @@ namespace ApiMercadoComunidad.Models
 
         [BsonElement("paymentMethod")]
         public string PaymentMethod { get; set; } = string.Empty;
+
+        [BsonElement("videoUrl")]
+        public string VideoUrl { get; set; } = string.Empty;
 
     }
 }

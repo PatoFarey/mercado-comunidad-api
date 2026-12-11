@@ -84,6 +84,20 @@ public class PlanService : IPlanService
             .FirstOrDefaultAsync();
     }
 
+    public async Task<Plan?> GetSellerPlanByTierAsync(string tier)
+    {
+        var normalized = (tier ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(normalized))
+            return null;
+
+        // "plus" y "pro" nombran el mismo plan de vendedor
+        var tiers = normalized is "plus" or "pro" ? new[] { "plus", "pro" } : new[] { normalized };
+
+        return await _plansCollection
+            .Find(p => p.Active && p.Type == "seller" && tiers.Contains(p.Tier))
+            .FirstOrDefaultAsync();
+    }
+
     public async Task<Plan?> GetEffectivePlanForUserAsync(string userId)
     {
         if (string.IsNullOrWhiteSpace(userId) || !ObjectId.TryParse(userId, out _))

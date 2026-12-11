@@ -175,6 +175,8 @@ public class ProductSynchronizeService : IProductSynchronizeService
             Description = product.Description,
             LongDescription = product.LongDescription,
             Price = product.Price,
+            Price2 = product.Price2,
+            DiscountPercentage = product.DiscountPercentage,
             Images = product.Images,
             Categoria = product.Category,
             Active = product.Active,
@@ -182,6 +184,7 @@ public class ProductSynchronizeService : IProductSynchronizeService
             ShippingInfoProduct = product.ShippingInfoProduct,
             ReturnPolicy = product.ReturnPolicy,
             PaymentMethod = product.PaymentMethod,
+            VideoUrl = product.VideoUrl,
 
             // Datos de la tienda
             StoreSlug = store.LinkStore,

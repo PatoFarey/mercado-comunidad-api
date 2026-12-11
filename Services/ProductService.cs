@@ -145,6 +145,8 @@ public class ProductService : IProductService
             Description = request.Description,
             LongDescription = request.LongDescription,
             Price = request.Price,
+            Price2 = request.Price2,
+            DiscountPercentage = request.DiscountPercentage,
             Images = request.Images,
             Category = request.Category,
             Active = true,
@@ -152,6 +154,7 @@ public class ProductService : IProductService
             ShippingInfoProduct = request.ShippingInfoProduct,
             ReturnPolicy = request.ReturnPolicy,
             PaymentMethod = request.PaymentMethod,
+            VideoUrl = request.VideoUrl?.Trim() ?? string.Empty,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };
@@ -181,6 +184,12 @@ public class ProductService : IProductService
         if (request.Price.HasValue)
             updateDefinition = updateDefinition.Set(p => p.Price, request.Price.Value);
 
+        if (request.Price2.HasValue)
+            updateDefinition = updateDefinition.Set(p => p.Price2, request.Price2.Value);
+
+        if (request.DiscountPercentage.HasValue)
+            updateDefinition = updateDefinition.Set(p => p.DiscountPercentage, request.DiscountPercentage.Value);
+
         if (request.Images != null && request.Images.Any())
             updateDefinition = updateDefinition.Set(p => p.Images, request.Images);
 
@@ -201,6 +210,9 @@ public class ProductService : IProductService
 
         if (request.PaymentMethod != null)
             updateDefinition = updateDefinition.Set(p => p.PaymentMethod, request.PaymentMethod);
+
+        if (request.VideoUrl != null)
+            updateDefinition = updateDefinition.Set(p => p.VideoUrl, request.VideoUrl.Trim());
 
         var result = await _productsCollection.UpdateOneAsync(
             p => p.Id == id,
@@ -241,6 +253,8 @@ public class ProductService : IProductService
             Description = product.Description,
             LongDescription = product.LongDescription,
             Price = product.Price,
+            Price2 = product.Price2,
+            DiscountPercentage = product.DiscountPercentage,
             Images = product.Images,
             Category = product.Category,
             Active = product.Active,
@@ -248,6 +262,7 @@ public class ProductService : IProductService
             ShippingInfoProduct = product.ShippingInfoProduct,
             ReturnPolicy = product.ReturnPolicy,
             PaymentMethod = product.PaymentMethod,
+            VideoUrl = product.VideoUrl,
             CreatedAt = product.CreatedAt,
             UpdatedAt = product.UpdatedAt
         };

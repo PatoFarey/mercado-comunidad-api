@@ -8,6 +8,8 @@ public class RegisterRequest
     public string? Phone { get; set; }
     /// <summary>buyer (default) or user (seller)</summary>
     public string? Role { get; set; }
+    /// <summary>Tier del plan de vendedor elegido en el modal de planes: free, basic o plus (opcional)</summary>
+    public string? Plan { get; set; }
 }
 
 public class UpdateRoleRequest
@@ -75,6 +77,8 @@ public class UserResponse
     public DateTime? LastLogin { get; set; }
     public DateTime CreatedAt { get; set; }
     public string? PlanId { get; set; }
+    /// <summary>Plan de pago elegido al registrarse, pendiente de contratar</summary>
+    public string? SelectedPlanId { get; set; }
     public PlanSummaryResponse? Plan { get; set; }
 }
 
@@ -93,6 +97,14 @@ public class PlanSummaryResponse
     public string Tier { get; set; } = string.Empty;
     public bool Active { get; set; }
     public PlanLimitsResponse Limits { get; set; } = new();
+    public PlanFeaturesResponse Features { get; set; } = new();
+}
+
+public class PlanFeaturesResponse
+{
+    public bool Analytics { get; set; }
+    public bool CustomSubdomain { get; set; }
+    public bool PrioritySupport { get; set; }
 }
 
 public class PlanLimitsResponse

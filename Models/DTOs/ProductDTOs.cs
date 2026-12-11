@@ -7,12 +7,15 @@ public class CreateProductRequest
     public string Description { get; set; } = string.Empty;
     public string LongDescription { get; set; } = string.Empty;
     public decimal Price { get; set; }
+    public decimal Price2 { get; set; }
+    public decimal DiscountPercentage { get; set; }
     public List<string> Images { get; set; } = new();
     public string Category { get; set; } = string.Empty;
     public bool IsNew { get; set; } = true;
     public string ShippingInfoProduct { get; set; } = string.Empty;
     public string ReturnPolicy { get; set; } = string.Empty;
     public string PaymentMethod { get; set; } = string.Empty;
+    public string VideoUrl { get; set; } = string.Empty;
 }
 
 public class UpdateProductRequest
@@ -21,6 +24,8 @@ public class UpdateProductRequest
     public string? Description { get; set; }
     public string? LongDescription { get; set; }
     public decimal? Price { get; set; }
+    public decimal? Price2 { get; set; }
+    public decimal? DiscountPercentage { get; set; }
     public List<string>? Images { get; set; }
     public string? Category { get; set; }
     public bool? Active { get; set; }
@@ -28,6 +33,7 @@ public class UpdateProductRequest
     public string? ShippingInfoProduct { get; set; }
     public string? ReturnPolicy { get; set; }
     public string? PaymentMethod { get; set; }
+    public string? VideoUrl { get; set; }
 }
 
 public class ProductResponse
@@ -38,6 +44,8 @@ public class ProductResponse
     public string Description { get; set; } = string.Empty;
     public string LongDescription { get; set; } = string.Empty;
     public decimal Price { get; set; }
+    public decimal Price2 { get; set; }
+    public decimal DiscountPercentage { get; set; }
     public List<string> Images { get; set; } = new();
     public string Category { get; set; } = string.Empty;
     public bool Active { get; set; }
@@ -45,6 +53,7 @@ public class ProductResponse
     public string ShippingInfoProduct { get; set; } = string.Empty;
     public string ReturnPolicy { get; set; } = string.Empty;
     public string PaymentMethod { get; set; } = string.Empty;
+    public string VideoUrl { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
