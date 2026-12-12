@@ -16,6 +16,9 @@ public class CreateProductRequest
     public string ReturnPolicy { get; set; } = string.Empty;
     public string PaymentMethod { get; set; } = string.Empty;
     public string VideoUrl { get; set; } = string.Empty;
+    public string Sku { get; set; } = string.Empty;
+    public List<ProductVariationDto>? Variations { get; set; }
+    public bool HideStock { get; set; }
 }
 
 public class UpdateProductRequest
@@ -34,6 +37,9 @@ public class UpdateProductRequest
     public string? ReturnPolicy { get; set; }
     public string? PaymentMethod { get; set; }
     public string? VideoUrl { get; set; }
+    public string? Sku { get; set; }
+    public List<ProductVariationDto>? Variations { get; set; }
+    public bool? HideStock { get; set; }
 }
 
 public class ProductResponse
@@ -54,8 +60,18 @@ public class ProductResponse
     public string ReturnPolicy { get; set; } = string.Empty;
     public string PaymentMethod { get; set; } = string.Empty;
     public string VideoUrl { get; set; } = string.Empty;
+    public string Sku { get; set; } = string.Empty;
+    public List<ProductVariationDto> Variations { get; set; } = new();
+    public bool HideStock { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+}
+
+public class ProductVariationDto
+{
+    public string Color { get; set; } = string.Empty;
+    public string Size { get; set; } = string.Empty;
+    public int Stock { get; set; }
 }
 
 // Nuevos DTOs para gestión de imágenes

@@ -2084,6 +2084,19 @@ app.MapPut("/stores/{id}", async (string id, UpdateStoreRequest request, ClaimsP
         var plan = await planService.GetEffectivePlanForUserAsync(currentUserId);
         if (!IsPlusPlan(plan))
             return Results.BadRequest(new { message = "El diseño de banner requiere el plan Básico o Plus." });
+
+        var themeType = request.Theme.Type;
+        if (themeType != "color" && themeType != "preset" && themeType != "image")
+            return Results.BadRequest(new { message = "Tipo de banner no válido." });
+
+        if (themeType == "image")
+        {
+            static bool IsHttpUrl(string? v) =>
+                Uri.TryCreate(v, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp);
+
+            if (!IsHttpUrl(request.Theme.Value) || (!string.IsNullOrEmpty(request.Theme.MobileValue) && !IsHttpUrl(request.Theme.MobileValue)))
+                return Results.BadRequest(new { message = "Las imágenes del banner no son válidas." });
+        }
     }
 
     var store = await service.UpdateAsync(id, request);

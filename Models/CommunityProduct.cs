@@ -89,5 +89,14 @@ namespace ApiMercadoComunidad.Models
         [BsonElement("videoUrl")]
         public string VideoUrl { get; set; } = string.Empty;
 
+        [BsonElement("sku")]
+        public string Sku { get; set; } = string.Empty;
+
+        [BsonElement("variations")]
+        public List<ProductVariation> Variations { get; set; } = new();
+
+        [BsonElement("hide_stock")]
+        public bool HideStock { get; set; }
+
     }
 }

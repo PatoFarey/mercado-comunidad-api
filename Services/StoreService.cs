@@ -165,7 +165,7 @@ public class StoreService : IStoreService
         {
             var theme = string.IsNullOrEmpty(request.Theme.Type)
                 ? null
-                : new StoreTheme { Type = request.Theme.Type, Value = request.Theme.Value ?? string.Empty };
+                : new StoreTheme { Type = request.Theme.Type, Value = request.Theme.Value ?? string.Empty, MobileValue = request.Theme.MobileValue ?? string.Empty };
             updateDefinition = updateDefinition.Set(s => s.Theme, theme);
         }
 
@@ -313,7 +313,7 @@ public class StoreService : IStoreService
             Users = store.Users,
             IsGlobal = store.IsGlobal,
             Active = store.Active,
-            Theme = store.Theme != null ? new StoreThemeResponse { Type = store.Theme.Type, Value = store.Theme.Value } : null,
+            Theme = store.Theme != null ? new StoreThemeResponse { Type = store.Theme.Type, Value = store.Theme.Value, MobileValue = store.Theme.MobileValue ?? string.Empty } : null,
             CreatedAt = store.CreatedAt,
             UpdatedAt = store.UpdatedAt
         };

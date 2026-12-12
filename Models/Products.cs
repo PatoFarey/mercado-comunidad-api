@@ -69,4 +69,16 @@ public class Products
     [BsonElement("videoUrl")]
     public string VideoUrl { get; set; } = string.Empty;
 
+    // Código SKU del producto (opcional)
+    [BsonElement("sku")]
+    public string Sku { get; set; } = string.Empty;
+
+    // Variaciones opcionales (color, talla, stock)
+    [BsonElement("variations")]
+    public List<ProductVariation> Variations { get; set; } = new();
+
+    // Si es true, la ficha no muestra la cantidad de stock de las variaciones
+    [BsonElement("hide_stock")]
+    public bool HideStock { get; set; }
+
 }

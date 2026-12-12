@@ -155,6 +155,9 @@ public class ProductService : IProductService
             ReturnPolicy = request.ReturnPolicy,
             PaymentMethod = request.PaymentMethod,
             VideoUrl = request.VideoUrl?.Trim() ?? string.Empty,
+            Sku = request.Sku?.Trim() ?? string.Empty,
+            Variations = NormalizeVariations(request.Variations),
+            HideStock = request.HideStock,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };
@@ -214,6 +217,15 @@ public class ProductService : IProductService
         if (request.VideoUrl != null)
             updateDefinition = updateDefinition.Set(p => p.VideoUrl, request.VideoUrl.Trim());
 
+        if (request.Sku != null)
+            updateDefinition = updateDefinition.Set(p => p.Sku, request.Sku.Trim());
+
+        if (request.Variations != null)
+            updateDefinition = updateDefinition.Set(p => p.Variations, NormalizeVariations(request.Variations));
+
+        if (request.HideStock.HasValue)
+            updateDefinition = updateDefinition.Set(p => p.HideStock, request.HideStock.Value);
+
         var result = await _productsCollection.UpdateOneAsync(
             p => p.Id == id,
             updateDefinition
@@ -243,6 +255,19 @@ public class ProductService : IProductService
         return result.ModifiedCount > 0;
     }
 
+    // Limpia las variaciones: recorta textos, descarta filas vacías y evita stock negativo
+    private static List<ProductVariation> NormalizeVariations(List<ProductVariationDto>? variations) =>
+        (variations ?? new())
+            .Select(v => new ProductVariation
+            {
+                Color = (v.Color ?? string.Empty).Trim(),
+                Size = (v.Size ?? string.Empty).Trim(),
+                Stock = Math.Max(0, v.Stock)
+            })
+            .Where(v => v.Color.Length > 0 || v.Size.Length > 0)
+            .Take(100)
+            .ToList();
+
     private ProductResponse MapToProductResponse(Products product)
     {
         return new ProductResponse
@@ -263,6 +288,9 @@ public class ProductService : IProductService
             ReturnPolicy = product.ReturnPolicy,
             PaymentMethod = product.PaymentMethod,
             VideoUrl = product.VideoUrl,
+            Sku = product.Sku,
+            HideStock = product.HideStock,
+            Variations = (product.Variations ?? new()).Select(v => new ProductVariationDto { Color = v.Color, Size = v.Size, Stock = v.Stock }).ToList(),
             CreatedAt = product.CreatedAt,
             UpdatedAt = product.UpdatedAt
         };

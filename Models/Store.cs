@@ -74,10 +74,14 @@ public class Store
 public class StoreTheme
 {
     [BsonElement("type")]
-    public string Type { get; set; } = string.Empty; // "color" | "preset"
+    public string Type { get; set; } = string.Empty; // "color" | "preset" | "image"
 
     [BsonElement("value")]
-    public string Value { get; set; } = string.Empty; // hex o preset key
+    public string Value { get; set; } = string.Empty; // hex, preset key o URL de imagen (desktop)
+
+    // Solo type "image": URL de la imagen para móvil
+    [BsonElement("mobile_value")]
+    public string MobileValue { get; set; } = string.Empty;
 }
 
 public class StoreUser

@@ -185,6 +185,9 @@ public class ProductSynchronizeService : IProductSynchronizeService
             ReturnPolicy = product.ReturnPolicy,
             PaymentMethod = product.PaymentMethod,
             VideoUrl = product.VideoUrl,
+            Sku = product.Sku,
+            Variations = product.Variations ?? new(),
+            HideStock = product.HideStock,
 
             // Datos de la tienda
             StoreSlug = store.LinkStore,
