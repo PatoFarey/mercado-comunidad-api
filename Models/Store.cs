@@ -71,17 +71,22 @@ public class Store
     public DateTime UpdatedAt { get; set; }
 }
 
+// Ignora campos antiguos (p. ej. mobile_value) para no romper la lectura de tiendas ya guardadas
+[BsonIgnoreExtraElements]
 public class StoreTheme
 {
     [BsonElement("type")]
     public string Type { get; set; } = string.Empty; // "color" | "preset" | "image"
 
     [BsonElement("value")]
-    public string Value { get; set; } = string.Empty; // hex, preset key o URL de imagen (desktop)
+    public string Value { get; set; } = string.Empty; // hex o preset key (banner simple)
 
-    // Solo type "image": URL de la imagen para móvil
-    [BsonElement("mobile_value")]
-    public string MobileValue { get; set; } = string.Empty;
+    // Imágenes del banner con imagen. Se conservan aunque el tipo activo sea otro.
+    [BsonElement("image_value")]
+    public string ImageValue { get; set; } = string.Empty;
+
+    [BsonElement("image_mobile_value")]
+    public string ImageMobileValue { get; set; } = string.Empty;
 }
 
 public class StoreUser

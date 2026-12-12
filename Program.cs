@@ -2070,7 +2070,7 @@ app.MapPost("/stores", async (CreateStoreRequest request, ClaimsPrincipal user, 
     }
 }).RequireAuthorization();
 
-app.MapPut("/stores/{id}", async (string id, UpdateStoreRequest request, ClaimsPrincipal user, IStoreService service, IPlanService planService) =>
+app.MapPut("/stores/{id}", async (string id, UpdateStoreRequest request, ClaimsPrincipal user, IStoreService service, IPlanService planService, IBlobStorageService blobService) =>
 {
     if (!IsAuthenticated(user))
         return UnauthorizedResult();
@@ -2078,29 +2078,57 @@ app.MapPut("/stores/{id}", async (string id, UpdateStoreRequest request, ClaimsP
     if (!await AuthorizationHelpers.CanManageStoreAsync(id, user, service))
         return Results.Forbid();
 
-    if (request.Theme != null && !string.IsNullOrEmpty(request.Theme.Type))
+    var theme = request.Theme;
+    var themeHasImages = theme != null && (!string.IsNullOrEmpty(theme.ImageValue) || !string.IsNullOrEmpty(theme.ImageMobileValue));
+
+    if (theme != null && (!string.IsNullOrEmpty(theme.Type) || themeHasImages))
     {
         var currentUserId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
         var plan = await planService.GetEffectivePlanForUserAsync(currentUserId);
         if (!IsPlusPlan(plan))
             return Results.BadRequest(new { message = "El diseño de banner requiere el plan Básico o Plus." });
 
-        var themeType = request.Theme.Type;
-        if (themeType != "color" && themeType != "preset" && themeType != "image")
+        if (!string.IsNullOrEmpty(theme.Type) && theme.Type != "color" && theme.Type != "preset" && theme.Type != "image")
             return Results.BadRequest(new { message = "Tipo de banner no válido." });
 
-        if (themeType == "image")
-        {
-            static bool IsHttpUrl(string? v) =>
-                Uri.TryCreate(v, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp);
+        static bool IsHttpUrl(string? v) =>
+            Uri.TryCreate(v, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp);
 
-            if (!IsHttpUrl(request.Theme.Value) || (!string.IsNullOrEmpty(request.Theme.MobileValue) && !IsHttpUrl(request.Theme.MobileValue)))
-                return Results.BadRequest(new { message = "Las imágenes del banner no son válidas." });
+        if ((!string.IsNullOrEmpty(theme.ImageValue) && !IsHttpUrl(theme.ImageValue)) ||
+            (!string.IsNullOrEmpty(theme.ImageMobileValue) && !IsHttpUrl(theme.ImageMobileValue)))
+            return Results.BadRequest(new { message = "Las imágenes del banner no son válidas." });
+
+        if (theme.Type == "image" && !themeHasImages)
+            return Results.BadRequest(new { message = "El banner con imagen requiere al menos una imagen." });
+    }
+
+    // Imágenes del banner que tenía la tienda, para borrar del almacenamiento las que se reemplacen o quiten
+    var previousImages = new List<string>();
+    if (theme != null)
+    {
+        var existing = await service.GetByIdAsync(id);
+        if (existing?.Theme != null)
+        {
+            previousImages.Add(existing.Theme.ImageValue);
+            previousImages.Add(existing.Theme.ImageMobileValue);
         }
     }
 
     var store = await service.UpdateAsync(id, request);
-    return store is not null ? Results.Ok(store) : Results.NotFound();
+    if (store is null) return Results.NotFound();
+
+    if (theme != null)
+    {
+        var keptImages = new[] { theme.ImageValue, theme.ImageMobileValue };
+        foreach (var oldUrl in previousImages.Where(u => !string.IsNullOrEmpty(u)).Distinct())
+        {
+            if (keptImages.Contains(oldUrl)) continue;
+            try { await blobService.DeleteImageByUrlAsync(oldUrl, id); }
+            catch { /* no bloquea el guardado si falla la limpieza */ }
+        }
+    }
+
+    return Results.Ok(store);
 }).RequireAuthorization();
 
 app.MapDelete("/stores/{id}", async (string id, ClaimsPrincipal user, IStoreService service) =>

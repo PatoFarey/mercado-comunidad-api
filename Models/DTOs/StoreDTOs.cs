@@ -39,7 +39,8 @@ public class StoreThemeRequest
 {
     public string? Type { get; set; }  // "color" | "preset" | "image" | null (sin banner)
     public string? Value { get; set; }
-    public string? MobileValue { get; set; }  // solo "image": imagen para móvil
+    public string? ImageValue { get; set; }        // banner con imagen: computador
+    public string? ImageMobileValue { get; set; }  // banner con imagen: móvil
 }
 
 public class StoreResponse
@@ -68,5 +69,6 @@ public class StoreThemeResponse
 {
     public string Type { get; set; } = string.Empty;
     public string Value { get; set; } = string.Empty;
-    public string MobileValue { get; set; } = string.Empty;
+    public string ImageValue { get; set; } = string.Empty;
+    public string ImageMobileValue { get; set; } = string.Empty;
 }
