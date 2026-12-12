@@ -96,7 +96,7 @@ public static class AuthorizationHelpers
         return folder.ToLowerInvariant() switch
         {
             "user" => currentUserId == entityId,
-            "store" => await CanManageStoreAsync(entityId, user, storeService),
+            "store" or "store-banner" => await CanManageStoreAsync(entityId, user, storeService),
             "product" => await CanManageProductAsync(entityId, user, productService, storeService),
             _ => false
         };

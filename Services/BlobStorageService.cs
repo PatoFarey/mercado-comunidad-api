@@ -14,7 +14,7 @@ namespace ApiMercadoComunidad.Services;
 
 public class BlobStorageService : IBlobStorageService
 {
-    private static readonly string[] ValidFolders = ["user", "store", "community", "product"];
+    private static readonly string[] ValidFolders = ["user", "store", "store-banner", "community", "product"];
 
     private readonly IAmazonS3 _s3Client;
     private readonly IMongoCollection<ImageUpload> _imagesCollection;
