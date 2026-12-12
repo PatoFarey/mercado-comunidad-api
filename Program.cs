@@ -51,6 +51,7 @@ builder.Services.AddSingleton<IMongoDatabase>(sp =>
 
 builder.Services.AddSingleton<IProductService, ProductService>();
 builder.Services.AddSingleton<ICommunityService, CommunityService>();
+builder.Services.AddSingleton<ActiveStoresCache>();
 builder.Services.AddSingleton<ICommunityProductService, CommunityProductService>();
 builder.Services.AddSingleton<IUserService, UserService>();
 builder.Services.AddSingleton<IBlobStorageService, BlobStorageService>();
@@ -1171,7 +1172,7 @@ app.MapGet("/admin/communities/{id}/stores", async (string id, ClaimsPrincipal u
     return Results.Ok(result);
 }).RequireAuthorization();
 
-app.MapPut("/admin/communities/{communityId}/stores/{storeId}/toggle", async (string communityId, string storeId, ClaimsPrincipal user, ICommunityService communityService, IMongoDatabase db) =>
+app.MapPut("/admin/communities/{communityId}/stores/{storeId}/toggle", async (string communityId, string storeId, ClaimsPrincipal user, ICommunityService communityService, IMongoDatabase db, ActiveStoresCache storesCache) =>
 {
     if (!IsAuthenticated(user))
         return UnauthorizedResult();
@@ -1202,6 +1203,7 @@ app.MapPut("/admin/communities/{communityId}/stores/{storeId}/toggle", async (st
         .Set(cs => cs.OwnerEnabled, newOwnerEnabled)
         .Set(cs => cs.Status, newStatus)
         .Set(cs => cs.UpdatedAt, DateTime.UtcNow));
+    storesCache.Invalidate();
 
     return Results.Ok(new {
         ownerEnabled = newOwnerEnabled,
@@ -1314,7 +1316,8 @@ app.MapPut("/admin/community-requests/{requestId}", async (
     ClaimsPrincipal user,
     IMongoDatabase db,
     IPlanService planService,
-    IEmailService emailService) =>
+    IEmailService emailService,
+    ActiveStoresCache storesCache) =>
 {
     if (!IsAuthenticated(user))
         return UnauthorizedResult();
@@ -1396,6 +1399,8 @@ app.MapPut("/admin/community-requests/{requestId}", async (
         }
     }
 
+    storesCache.Invalidate();
+
     // Fire-and-forget: notify store owner
     _ = Task.Run(async () =>
     {
@@ -1462,7 +1467,7 @@ app.MapGet("/community-stores/store/{storeId}", async (string storeId, IMongoDat
     return Results.Ok(result);
 });
 
-app.MapPost("/community-stores", async (PublishStoreRequest request, ClaimsPrincipal user, IMongoDatabase db, IStoreService storeService, IPlanService planService, IProductSynchronizeService syncService) =>
+app.MapPost("/community-stores", async (PublishStoreRequest request, ClaimsPrincipal user, IMongoDatabase db, IStoreService storeService, IPlanService planService, IProductSynchronizeService syncService, ActiveStoresCache storesCache) =>
 {
     if (!IsAuthenticated(user))
         return UnauthorizedResult();
@@ -1510,11 +1515,12 @@ app.MapPost("/community-stores", async (PublishStoreRequest request, ClaimsPrinc
         });
     }
 
+    storesCache.Invalidate();
     _ = Task.Run(() => syncService.SynchronizeProductsByStoreAsync(request.StoreId));
     return Results.Ok(new { success = true });
 }).RequireAuthorization();
 
-app.MapDelete("/community-stores", async (string storeId, string communityId, IMongoDatabase db, IProductSynchronizeService syncService) =>
+app.MapDelete("/community-stores", async (string storeId, string communityId, IMongoDatabase db, IProductSynchronizeService syncService, ActiveStoresCache storesCache) =>
 {
     var col = db.GetCollection<CommunityStore>("community_stores");
 
@@ -1527,6 +1533,7 @@ app.MapDelete("/community-stores", async (string storeId, string communityId, IM
         .Set(cs => cs.SellerEnabled, false)
         .Set(cs => cs.Status, false)
         .Set(cs => cs.UpdatedAt, DateTime.UtcNow));
+    storesCache.Invalidate();
     _ = Task.Run(() => syncService.SynchronizeProductsByStoreAsync(storeId));
     return Results.Ok(new { success = true });
 });
@@ -1604,10 +1611,32 @@ app.MapPost("/community-requests", async (PublishStoreRequest request, ClaimsPri
 
 #region Community Products
 
-app.MapGet("/community-products/{communityId}", async (string communityId, ICommunityProductService service, int pageNumber = 1, int pageSize = 12, string? storeId = null) =>
+app.MapGet("/community-products/{communityId}", async (string communityId, ICommunityProductService service, int pageNumber = 1, int pageSize = 12, string? storeId = null, string? seed = null, string? q = null, string? categoria = null, bool? isNew = null, string? sort = null) =>
 {
-    var result = await service.GetByCommunityIdPaginatedAsync(communityId, pageNumber, pageSize, storeId);
+    static string? Clip(string? value, int max) =>
+        string.IsNullOrWhiteSpace(value) ? null : (value.Trim().Length > max ? value.Trim()[..max] : value.Trim());
+
+    pageNumber = Math.Max(pageNumber, 1);
+    pageSize = Math.Clamp(pageSize, 1, 100);
+
+    var query = new CommunityProductQuery
+    {
+        Seed = Clip(seed, 64),
+        Q = Clip(q, 100),
+        Categoria = Clip(categoria, 100),
+        IsNew = isNew,
+        Sort = Clip(sort, 20)
+    };
+
+    var result = await service.GetByCommunityIdPaginatedAsync(communityId, pageNumber, pageSize, storeId, query);
     return Results.Ok(result);
+});
+
+// Categorías con productos activos en la comunidad (para el filtro del home)
+app.MapGet("/community-products/{communityId}/categorias", async (string communityId, ICommunityProductService service, string? storeId = null) =>
+{
+    var categorias = await service.GetCategoriasAsync(communityId, storeId);
+    return Results.Ok(categorias);
 });
 
 app.MapGet("/community-products/{communityId}/categoria/{categoria}", async (string communityId, string categoria, ICommunityProductService service) =>

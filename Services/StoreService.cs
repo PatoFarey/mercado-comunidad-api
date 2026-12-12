@@ -11,9 +11,11 @@ public class StoreService : IStoreService
     private readonly IMongoCollection<Store> _storesCollection;
     private readonly IMongoCollection<CommunityStore> _communityStoresCollection;
     private readonly IProductSynchronizeService _synchronizeService;
+    private readonly ActiveStoresCache _activeStoresCache;
 
-    public StoreService(IOptions<MongoDbSettings> mongoDbSettings, IProductSynchronizeService synchronizeService)
+    public StoreService(IOptions<MongoDbSettings> mongoDbSettings, IProductSynchronizeService synchronizeService, ActiveStoresCache activeStoresCache)
     {
+        _activeStoresCache = activeStoresCache;
         var mongoClient = new MongoClient(mongoDbSettings.Value.ConnectionString);
         var mongoDatabase = mongoClient.GetDatabase(mongoDbSettings.Value.DatabaseName);
         _storesCollection = mongoDatabase.GetCollection<Store>("stores");
@@ -114,6 +116,7 @@ public class StoreService : IStoreService
         }
 
         await _storesCollection.InsertOneAsync(store);
+        _activeStoresCache.Invalidate();
         return MapToStoreResponse(store);
     }
 
@@ -181,6 +184,8 @@ public class StoreService : IStoreService
             updateDefinition
         );
 
+        _activeStoresCache.Invalidate();
+
         if (result.ModifiedCount == 0)
             return null;
 
@@ -206,6 +211,7 @@ public class StoreService : IStoreService
             s => s.Id == id,
             update
         );
+        _activeStoresCache.Invalidate();
 
         return result.ModifiedCount > 0;
     }
@@ -299,6 +305,8 @@ public class StoreService : IStoreService
                 UpdatedAt = DateTime.UtcNow
             });
         }
+
+        _activeStoresCache.Invalidate();
     }
 
     private StoreResponse MapToStoreResponse(Store store)

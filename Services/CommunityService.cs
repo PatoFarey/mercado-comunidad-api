@@ -43,8 +43,21 @@ public class CommunityService : ICommunityService
     public async Task<Community?> GetByIdAsync(string id) =>
         await _communitiesCollection.Find(c => c.Id == id).FirstOrDefaultAsync();
 
-    public async Task<Community?> GetByCommunityIdAsync(string communityId) =>
-        await _communitiesCollection.Find(c => c.CommunityId == communityId).FirstOrDefaultAsync();
+    // Caché por slug: las comunidades casi no cambian. Se invalida en Create/Update/Delete.
+    // Los cambios hechos directamente en la base se reflejan al vencer el TTL.
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (Community Value, DateTime ExpiresAt)> _bySlugCache = new();
+
+    public async Task<Community?> GetByCommunityIdAsync(string communityId)
+    {
+        if (_bySlugCache.TryGetValue(communityId, out var cached) && cached.ExpiresAt > DateTime.UtcNow)
+            return cached.Value;
+
+        var community = await _communitiesCollection.Find(c => c.CommunityId == communityId).FirstOrDefaultAsync();
+        if (community != null)
+            _bySlugCache[communityId] = (community, DateTime.UtcNow.Add(CacheTtl));
+        return community;
+    }
 
     public async Task<List<CommunityResponse>> GetByOwnerWithStatsAsync(string? ownerUserId, string? ownerEmail, bool includeAll = false)
     {
@@ -102,14 +115,21 @@ public class CommunityService : ICommunityService
     public async Task<Community> CreateAsync(Community community)
     {
         await _communitiesCollection.InsertOneAsync(community);
+        _bySlugCache.Clear();
         return community;
     }
 
-    public async Task UpdateAsync(string id, Community community) =>
+    public async Task UpdateAsync(string id, Community community)
+    {
         await _communitiesCollection.ReplaceOneAsync(c => c.Id == id, community);
+        _bySlugCache.Clear();
+    }
 
-    public async Task DeleteAsync(string id) =>
+    public async Task DeleteAsync(string id)
+    {
         await _communitiesCollection.DeleteOneAsync(c => c.Id == id);
+        _bySlugCache.Clear();
+    }
 
     private static CommunityResponse MapToResponse(Community c, int activeStoresCount, int inactiveStoresCount) => new()
     {
