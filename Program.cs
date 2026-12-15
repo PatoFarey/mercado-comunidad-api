@@ -3,6 +3,7 @@ using ApiMercadoComunidad.Models;
 using ApiMercadoComunidad.Models.DTOs;
 using ApiMercadoComunidad.Security;
 using ApiMercadoComunidad.Services;
+using ApiMercadoComunidad.Validators;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -2082,6 +2083,10 @@ app.MapPost("/stores", async (CreateStoreRequest request, ClaimsPrincipal user, 
     if (string.IsNullOrEmpty(request.Name) || string.IsNullOrEmpty(request.LinkStore))
         return Results.BadRequest(new { message = "Name y LinkStore son requeridos" });
 
+    var createAddressError = StoreAddressValidator.Validate(request.Address);
+    if (createAddressError != null)
+        return Results.BadRequest(new { message = createAddressError });
+
     var storeLimitCheck = await CheckStoreCreationLimitAsync(user, planService, db);
     if (!storeLimitCheck.Allowed)
         return Results.BadRequest(new { message = storeLimitCheck.Message, code = "PLAN_LIMIT_STORES" });
@@ -2106,6 +2111,10 @@ app.MapPut("/stores/{id}", async (string id, UpdateStoreRequest request, ClaimsP
 
     if (!await AuthorizationHelpers.CanManageStoreAsync(id, user, service))
         return Results.Forbid();
+
+    var updateAddressError = StoreAddressValidator.Validate(request.Address);
+    if (updateAddressError != null)
+        return Results.BadRequest(new { message = updateAddressError });
 
     var theme = request.Theme;
     var themeHasImages = theme != null && (!string.IsNullOrEmpty(theme.ImageValue) || !string.IsNullOrEmpty(theme.ImageMobileValue));

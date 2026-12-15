@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
+using MongoDB.Driver.GeoJsonObjectModel;
 using ApiMercadoComunidad.Configuration;
 using ApiMercadoComunidad.Models;
 using ApiMercadoComunidad.Models.DTOs;
@@ -21,6 +22,14 @@ public class StoreService : IStoreService
         _storesCollection = mongoDatabase.GetCollection<Store>("stores");
         _communityStoresCollection = mongoDatabase.GetCollection<CommunityStore>("community_stores");
         _synchronizeService = synchronizeService;
+
+        try
+        {
+            _storesCollection.Indexes.CreateOne(new CreateIndexModel<Store>(
+                Builders<Store>.IndexKeys.Geo2DSphere(s => s.Location),
+                new CreateIndexOptions { Name = "ix_location_2dsphere" }));
+        }
+        catch { /* no bloquea el arranque si no se puede crear el índice */ }
     }
 
     public async Task<List<StoreResponse>> GetAllAsync()
@@ -105,6 +114,12 @@ public class StoreService : IStoreService
             Users = new List<StoreUser>()
         };
 
+        if (request.Address != null)
+        {
+            store.Address = BuildAddress(request.Address);
+            store.Location = BuildLocation(request.Address);
+        }
+
         // Agregar usuario creador si se proporciona
         if (!string.IsNullOrEmpty(request.UserId))
         {
@@ -177,6 +192,15 @@ public class StoreService : IStoreService
                     ImageMobileValue = request.Theme.ImageMobileValue ?? string.Empty
                 };
             updateDefinition = updateDefinition.Set(s => s.Theme, theme);
+        }
+
+        if (request.Address != null)
+        {
+            var address = BuildAddress(request.Address);
+            var location = BuildLocation(request.Address);
+            updateDefinition = updateDefinition
+                .Set(s => s.Address, address)
+                .Set(s => s.Location, location);
         }
 
         var result = await _storesCollection.UpdateOneAsync(
@@ -309,6 +333,26 @@ public class StoreService : IStoreService
         _activeStoresCache.Invalidate();
     }
 
+    private static StoreAddress? BuildAddress(StoreAddressRequest a)
+    {
+        var address = new StoreAddress
+        {
+            Street = a.Street?.Trim() ?? string.Empty,
+            Commune = a.Commune?.Trim() ?? string.Empty,
+            Region = a.Region?.Trim() ?? string.Empty,
+            Country = string.IsNullOrWhiteSpace(a.Country) ? "Chile" : a.Country.Trim()
+        };
+        var isEmpty = address.Street.Length == 0 && address.Commune.Length == 0 && address.Region.Length == 0;
+        return isEmpty ? null : address;
+    }
+
+    private static GeoJsonPoint<GeoJson2DGeographicCoordinates>? BuildLocation(StoreAddressRequest a)
+    {
+        if (a.Latitude is null || a.Longitude is null) return null;
+        return new GeoJsonPoint<GeoJson2DGeographicCoordinates>(
+            new GeoJson2DGeographicCoordinates(a.Longitude.Value, a.Latitude.Value));
+    }
+
     private StoreResponse MapToStoreResponse(Store store)
     {
         return new StoreResponse
@@ -329,6 +373,15 @@ public class StoreService : IStoreService
             IsGlobal = store.IsGlobal,
             Active = store.Active,
             Theme = store.Theme != null ? new StoreThemeResponse { Type = store.Theme.Type, Value = store.Theme.Value, ImageValue = store.Theme.ImageValue ?? string.Empty, ImageMobileValue = store.Theme.ImageMobileValue ?? string.Empty } : null,
+            Address = store.Address == null && store.Location == null ? null : new StoreAddressResponse
+            {
+                Street = store.Address?.Street ?? string.Empty,
+                Commune = store.Address?.Commune ?? string.Empty,
+                Region = store.Address?.Region ?? string.Empty,
+                Country = store.Address?.Country ?? "Chile",
+                Latitude = store.Location?.Coordinates.Latitude,
+                Longitude = store.Location?.Coordinates.Longitude
+            },
             CreatedAt = store.CreatedAt,
             UpdatedAt = store.UpdatedAt
         };

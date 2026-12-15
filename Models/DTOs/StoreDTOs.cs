@@ -15,6 +15,7 @@ public class CreateStoreRequest
     public string? Description { get; set; }
     public string? UserId { get; set; } // Usuario creador
     public bool IsGlobal { get; set; } = false;
+    public StoreAddressRequest? Address { get; set; }
 }
 
 public class UpdateStoreRequest
@@ -33,6 +34,27 @@ public class UpdateStoreRequest
     public bool? IsGlobal { get; set; }
     public bool? Active { get; set; }
     public StoreThemeRequest? Theme { get; set; }
+    public StoreAddressRequest? Address { get; set; } // null = sin cambios; con lat/lng vacíos = quitar ubicación
+}
+
+public class StoreAddressRequest
+{
+    public string? Street { get; set; }
+    public string? Commune { get; set; }
+    public string? Region { get; set; }
+    public string? Country { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+}
+
+public class StoreAddressResponse
+{
+    public string Street { get; set; } = string.Empty;
+    public string Commune { get; set; } = string.Empty;
+    public string Region { get; set; } = string.Empty;
+    public string Country { get; set; } = string.Empty;
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
 }
 
 public class StoreThemeRequest
@@ -61,6 +83,7 @@ public class StoreResponse
     public bool IsGlobal { get; set; }
     public bool Active { get; set; }
     public StoreThemeResponse? Theme { get; set; }
+    public StoreAddressResponse? Address { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

@@ -1,5 +1,6 @@
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
+using MongoDB.Driver.GeoJsonObjectModel;
 
 namespace ApiMercadoComunidad.Models;
 
@@ -64,11 +65,36 @@ public class Store
     [BsonIgnoreIfNull]
     public StoreTheme? Theme { get; set; }
 
+    [BsonElement("address")]
+    [BsonIgnoreIfNull]
+    public StoreAddress? Address { get; set; }
+
+    // GeoJSON Point [lng, lat]: permite índice 2dsphere y consultas por cercanía
+    [BsonElement("location")]
+    [BsonIgnoreIfNull]
+    public GeoJsonPoint<GeoJson2DGeographicCoordinates>? Location { get; set; }
+
     [BsonElement("createdAt")]
     public DateTime CreatedAt { get; set; }
 
     [BsonElement("updatedAt")]
     public DateTime UpdatedAt { get; set; }
+}
+
+[BsonIgnoreExtraElements]
+public class StoreAddress
+{
+    [BsonElement("street")]
+    public string Street { get; set; } = string.Empty; // calle y número
+
+    [BsonElement("commune")]
+    public string Commune { get; set; } = string.Empty;
+
+    [BsonElement("region")]
+    public string Region { get; set; } = string.Empty;
+
+    [BsonElement("country")]
+    public string Country { get; set; } = "Chile";
 }
 
 // Ignora campos antiguos (p. ej. mobile_value) para no romper la lectura de tiendas ya guardadas
