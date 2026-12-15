@@ -1,0 +1,15 @@
+{
+  "name": "optimize-r2-images",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reduce las imágenes antiguas del bucket R2 con los mismos parámetros que el upload actual (máx 900px, WebP q75)",
+  "scripts": {
+    "dry-run": "node optimize-r2-images.mjs",
+    "apply": "node optimize-r2-images.mjs --apply"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.700.0",
+    "sharp": "^0.33.5"
+  }
+}
